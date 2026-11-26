@@ -637,7 +637,7 @@ function abreCor(c) {
   $("modalCx").querySelector("[data-fechar]").onclick = fecha;
 }
 
-const abre = (d) => st.pag.dias.includes(new Date(d + "T12:00:00Z").getUTCDay());
+const abre = (d) => (st.pag.extras || []).includes(d) || st.pag.dias.includes(new Date(d + "T12:00:00Z").getUTCDay());
 function desenhaDias() {
   const hoje = isoDia();
   const ate = st.pag.ate && st.pag.ate >= hoje ? st.pag.ate : somaDias(hoje, 29);

@@ -7,7 +7,7 @@ const CONFIRMAR = "https://agenda-deluxe.pages.dev/confirmar?id=";
 const GOOGLE = "https://share.google/AJ7Rs87t4wpcrDhNh";
 const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
 // Cada app mostra só os dados do próprio salão (uma mesma conta pode ter acesso a mais de um salão)
-const ESCOPO_SALAO = new Set(["ad_agendamentos", "ad_avisos", "ad_bloqueios", "ad_clientes", "ad_equipe", "ad_fidelidade", "ad_horarios", "ad_lancamentos", "ad_loja", "ad_movimentos", "ad_pagamentos", "ad_pedidos", "ad_produtos", "ad_servicos"]);
+const ESCOPO_SALAO = new Set(["ad_agendamentos", "ad_avisos", "ad_bloqueios", "ad_clientes", "ad_dias_extras", "ad_equipe", "ad_fidelidade", "ad_horarios", "ad_lancamentos", "ad_loja", "ad_movimentos", "ad_pagamentos", "ad_pedidos", "ad_produtos", "ad_servicos"]);
 {
   const _from = sb.from.bind(sb);
   sb.from = (t) => {
@@ -1374,6 +1374,7 @@ async function telaHorarios() {
     <div class="cartao"><h2>Semana de trabalho</h2><p class="pequeno">Para ter intervalo de almoço, use dois períodos no mesmo dia (ex.: 9h às 12h e 13h às 18h).</p><div data-semana></div>
       <button class="btn ouro cheio" data-salvar style="margin-top:14px">Salvar horários</button></div>
     ${htmlAlmocoCartao()}
+    ${await htmlDiasExtras()}
     <div class="cartao"><h2>Até quando o site aceita marcações</h2><p class="pequeno">As clientes só conseguem marcar até esta data. Em branco: próximos 30 dias.</p>
       <div class="linha" style="margin-top:10px;gap:8px"><input class="campo" type="date" data-ate min="${isoDia()}" value="${cfg().agenda_ate || ""}"><button class="btn claro" data-ate-ok style="flex:none">Salvar</button></div></div>
     <div class="tit-linha"><h2>Folgas e bloqueios</h2><button data-bloq>+ Bloquear</button></div>
@@ -1386,6 +1387,7 @@ async function telaHorarios() {
       toast("Horários salvos. O site já foi atualizado.");
     };
     ligaAlmoco(r, () => { fechaFolha(); telaHorarios(); });
+    ligaDiasExtras(r, () => { fechaFolha(); telaHorarios(); });
     r.querySelector("[data-ate-ok]").onclick = async () => {
       const v = r.querySelector("[data-ate]").value || null;
       await salvaCfg({ agenda_ate: v });

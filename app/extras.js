@@ -391,7 +391,8 @@ function ligaAlmoco(r, recarrega) {
 async function cartaoAlmocoDia(diaIso) {
   const a = almoco(); if (!a.ativo) return null;
   const dow = new Date(diaIso + "T12:00:00Z").getUTCDay();
-  const hs = (await q(sb.from("ad_horarios").select("inicio,fim").eq("dia_semana", dow)));
+  const ex = await q(sb.from("ad_dias_extras").select("inicio,fim").eq("dia", diaIso));
+  const hs = ex.length ? ex : (await q(sb.from("ad_horarios").select("inicio,fim").eq("dia_semana", dow)));
   if (!hs.length) return null;
   const ini = Math.min(...hs.map((h) => minDe(h.inicio))), fim = Math.max(...hs.map((h) => minDe(h.fim)));
   if (minDe(a.fim) <= ini || minDe(a.ini) >= fim) return null;
@@ -596,10 +597,11 @@ function editarServicos(a) {
 const PX_H = 64; // altura de 1 hora
 async function gradeSemana(domingo) {
   const dias = Array.from({ length: 7 }, (_, i) => somaDias(domingo, i));
-  const [ags, hs, bloq] = await Promise.all([
+  const [ags, hs, bloq, extras] = await Promise.all([
     agsEntre(domingo, somaDias(domingo, 7)),
     q(sb.from("ad_horarios").select("dia_semana,inicio,fim")),
     q(sb.from("ad_bloqueios").select("*").lt("inicio", inicioDia(somaDias(domingo, 7))).gt("fim", inicioDia(domingo))),
+    q(sb.from("ad_dias_extras").select("dia,inicio,fim").gte("dia", domingo).lte("dia", somaDias(domingo, 6))),
   ]);
   const vis = ags.filter((a) => a.status !== "cancelado");
   const minLoc = (iso) => { const d = new Date(iso); return ((d.getUTCHours() + 21) % 24) * 60 + d.getUTCMinutes(); }; // hora de Brasília
@@ -611,7 +613,8 @@ async function gradeSemana(domingo) {
   const hach = "repeating-linear-gradient(135deg,rgba(0,0,0,.07) 0 6px,transparent 6px 12px)";
   const col = (d) => {
     const dow = new Date(d + "T12:00:00Z").getUTCDay();
-    const iv = hs.filter((h) => h.dia_semana === dow).map((h) => [minDe(h.inicio), minDe(h.fim)]).sort((a, b) => a[0] - b[0]);
+    const ex = extras.filter((x) => x.dia === d);
+    const iv = (ex.length ? ex : hs.filter((h) => h.dia_semana === dow)).map((h) => [minDe(h.inicio), minDe(h.fim)]).sort((a, b) => a[0] - b[0]);
     let html = "";
     // fechado: tudo que não está dentro dos intervalos de trabalho
     if (!iv.length) html += `<div class="gs-f" style="top:0;height:${alt}px;background:${hach}">${Array.from({ length: Math.ceil((h1 - h0) / 180) }, (_, k) => `<span style="position:absolute;top:${k * 3 * PX_H + 4}px">Folga</span>`).join("")}</div>`;
@@ -662,4 +665,38 @@ async function gradeSemana(domingo) {
       r.querySelector(".gs-corpo")?.scrollTo?.({ top: Math.max(0, y(Math.max(h0, (hs.length ? Math.min(...hs.map((h) => minDe(h.inicio))) : 8 * 60) - 30))) });
     },
   };
+}
+
+
+// =====================================================================
+// DIAS EXTRAS DE TRABALHO (abre um dia de folga para agendamento)
+// =====================================================================
+async function htmlDiasExtras() {
+  const ex = await q(sb.from("ad_dias_extras").select("*").gte("dia", isoDia()).order("dia").order("inicio"));
+  const por = {}; ex.forEach((x) => (por[x.dia] = por[x.dia] || []).push(x));
+  const lista = Object.entries(por).map(([d, xs]) => `<div class="item" style="padding:10px 0"><div class="cresce"><b>${cap(dataLonga(d + "T12:00:00-03:00"))}</b><div class="pequeno">${xs.map((x) => `${x.inicio.slice(0, 5)} às ${x.fim.slice(0, 5)}`).join(" · ")}</div></div><button class="link" data-tira-extra="${d}" style="color:#b04040">Fechar</button></div>`).join("");
+  return `<div class="cartao"><h2>📅 Dias extras de trabalho</h2><p class="pequeno">Abra um dia que normalmente é folga (ou mude o horário de um dia). As clientes conseguem marcar pelo site nesse dia.</p>
+    ${lista || `<p class="mudo" style="margin:10px 0">Nenhum dia extra aberto.</p>`}
+    <label class="f">Abrir o dia</label><input class="campo" type="date" data-ex-dia min="${isoDia()}">
+    <div class="grade2"><div><label class="f">Das</label><input class="campo" type="time" data-ex-ini value="09:00" style="min-width:0"></div><div><label class="f">Até</label><input class="campo" type="time" data-ex-fim value="18:00" style="min-width:0"></div></div>
+    <p class="pequeno" style="margin-top:6px">O horário de almoço (${almoco().ativo ? almoco().ini + " às " + almoco().fim : "desligado"}) é bloqueado sozinho.</p>
+    <button class="btn ouro cheio" data-ex-ok style="margin-top:10px">Abrir para agendamento</button></div>`;
+}
+function ligaDiasExtras(r, recarrega) {
+  r.querySelector("[data-ex-ok]").onclick = async () => {
+    const d = r.querySelector("[data-ex-dia]").value, i = r.querySelector("[data-ex-ini]").value, f = r.querySelector("[data-ex-fim]").value;
+    if (!d) return toast("Escolha o dia.", 1);
+    if (!i || !f || f <= i) return toast("O fim precisa ser depois do início.", 1);
+    const iv = aplicaAlmoco([{ dia_semana: 0, inicio: i, fim: f }], null, almoco());
+    await q(sb.from("ad_dias_extras").delete().eq("dia", d));
+    await q(sb.from("ad_dias_extras").insert(iv.map((x) => ({ profissional_id: st.prof.id, dia: d, inicio: x.inicio, fim: x.fim }))));
+    const ate = cfg().agenda_ate;
+    if (ate && d > ate) await salvaCfg({ agenda_ate: d });
+    toast(`${dataCurta(d + "T12:00:00-03:00")} aberto para agendamento!`); recarrega?.();
+  };
+  r.querySelectorAll("[data-tira-extra]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Fechar esse dia extra? Ele volta ao horário normal da semana.")) return;
+    await q(sb.from("ad_dias_extras").delete().eq("dia", b.dataset.tiraExtra));
+    toast("Dia extra fechado."); recarrega?.();
+  }));
 }
