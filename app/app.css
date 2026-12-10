@@ -500,3 +500,7 @@ nav.abas button.on svg { color: var(--ouro); }
 .gs-a.faltou { border-style: dashed; opacity: .6; }
 .gs-agora { position: absolute; left: -3px; right: 0; border-top: 2px solid #e04848; z-index: 3; pointer-events: none; }
 .gs-agora::before { content: ""; position: absolute; left: -1px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e04848; }
+
+.gs-r { position: absolute; left: 0; right: 0; z-index: 1; overflow: hidden; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(201,168,106,.20) 0 6px, transparent 6px 12px); border-top: 2px solid #C9A86A; }
+.gs-r span { display: block; font-size: 10.5px; font-weight: 700; color: #8a6d2e; padding: 3px; line-height: 1.15; }

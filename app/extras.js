@@ -632,7 +632,7 @@ async function gradeSemana(domingo) {
       if (fim <= ini) return;
       const a = Math.max(h0, minLoc(ini.toISOString())), z = fim >= new Date(inicioDia(somaDias(d, 1))) ? h1 : Math.min(h1, minLoc(fim.toISOString()));
       if (z <= a) return;
-      html += `<div class="gs-f gs-b" style="top:${y(a)}px;height:${y(z) - y(a)}px"><span>🚫 ${esc(b.motivo || "Bloqueado")}</span></div>`;
+      html += b.reservado ? `<div class="gs-r" style="top:${y(a)}px;height:${y(z) - y(a)}px"><span>🔒 ${esc(b.motivo || "Reservado")}</span></div>` : `<div class="gs-f gs-b" style="top:${y(a)}px;height:${y(z) - y(a)}px"><span>🚫 ${esc(b.motivo || "Bloqueado")}</span></div>`;
     });
     // agendamentos
     vis.filter((a) => isoDia(a.inicio) === d).forEach((a) => {

@@ -488,7 +488,7 @@ async function telaAgenda() {
         if (alm) itens.push(alm);
         (bloq || []).forEach((b) => {
           const diaTodo = new Date(b.inicio) <= new Date(inicioDia(st.dia)) && new Date(b.fim) >= new Date(inicioDia(somaDias(st.dia, 1)));
-          itens.push({ t: diaTodo ? 0 : new Date(b.inicio).getTime(), html: `<div class="ag" style="cursor:default;background:repeating-linear-gradient(135deg,rgba(176,64,64,.10) 0 10px,transparent 10px 20px);border-style:dashed"><div class="h">${diaTodo ? "Dia" : hora(b.inicio)}<small>${diaTodo ? "inteiro" : "até " + hora(b.fim)}</small></div><div><div class="n">🚫 ${esc(b.motivo || "Horário bloqueado")}</div><div class="s">Ninguém consegue marcar</div></div><div class="d"><button class="link" data-desbloq="${b.id}">Liberar</button></div></div>` });
+          itens.push({ t: diaTodo ? 0 : new Date(b.inicio).getTime(), html: `<div class="ag" style="cursor:default;background:repeating-linear-gradient(135deg,rgba(176,64,64,.10) 0 10px,transparent 10px 20px);border-style:dashed"><div class="h">${diaTodo ? "Dia" : hora(b.inicio)}<small>${diaTodo ? "inteiro" : "até " + hora(b.fim)}</small></div><div><div class="n">${b.reservado ? "🔒" : "🚫"} ${esc(b.motivo || "Horário bloqueado")}</div><div class="s">${b.reservado ? "Reservado: só você agenda" : "Ninguém consegue marcar"}</div></div><div class="d"><button class="link" data-desbloq="${b.id}">Liberar</button></div></div>` });
         });
         itens.sort((x, y) => x.t - y.t);
         return ags.length || alm || (bloq || []).length ? itens.map((i) => i.html).join("") + (ags.length ? "" : `<div class="vazio">${IC.calendario}<div>Nenhum agendamento neste dia.</div></div>`) : `<div class="vazio">${IC.calendario}<div>Nenhum agendamento neste dia.</div></div>`;
@@ -775,7 +775,7 @@ async function novoAgendamento({ data, cliente, servicoId, horaIni }) {
     let rep = null, sel = null;
     const desenhaEsc = () => {
       const box = r.querySelector("[data-escolhidos]");
-      box.innerHTML = escolhidos.length ? escolhidos.map((s, k) => `<div class="item" style="padding:8px 0"><div class="cresce"><b>${esc(s.nome)}</b><div class="pequeno">${brl(s.preco)} · ${dur(s.duracao_min)}</div></div><button type="button" class="link" data-tira="${k}" style="color:#b04040">Remover</button></div>`).join("") +
+      box.innerHTML = escolhidos.length ? escolhidos.map((s, k) => `<div class="item" style="padding:8px 0"><div class="cresce"><b>${esc(s.nome)}</b>${s.so_app ? ' <span class="chip">🔒 Só no app</span>' : ""}<div class="pequeno">${brl(s.preco)} · ${dur(s.duracao_min)}</div></div><button type="button" class="link" data-tira="${k}" style="color:#b04040">Remover</button></div>`).join("") +
         (escolhidos.length > 1 ? `<p class="pequeno" style="margin:4px 0 8px"><b>Total:</b> ${brl(serv().preco)} · ${dur(serv().duracao_min)}</p>` : "") : "";
       box.querySelectorAll("[data-tira]").forEach((b) => (b.onclick = () => { escolhidos.splice(+b.dataset.tira, 1); desenhaEsc(); sel?.recarrega(); }));
       r.querySelector("[data-serv]").options[0].text = escolhidos.length ? "+ Adicionar mais um serviço…" : "Escolha o serviço…";
@@ -1332,7 +1332,8 @@ function editaServico(s) {
         <div><label class="f">Lucro estimado</label><div class="campo" data-lucro style="background:var(--soft)"></div></div>
       </div>
       <label class="f">Cor na agenda</label><div class="cores-serv">${CORES_SERV.map((c) => `<button type="button" data-cor="${c}" class="${(s?.cor || CORES_SERV[0]) === c ? "on" : ""}" style="background:${c}" aria-label="Cor"></button>`).join("")}</div>
-      <div class="interruptor" style="margin-top:8px"><span>Mostrar no site</span><input type="checkbox" data-ativo ${s?.ativo === false ? "" : "checked"}></div>
+      <div class="interruptor" style="margin-top:8px"><span>Serviço ativo</span><input type="checkbox" data-ativo ${s?.ativo === false ? "" : "checked"}></div>
+      <div class="interruptor" style="margin-top:8px"><span>🔒 Só eu vejo e agendo<br><small class="pequeno">Não aparece no site para as clientes</small></span><input type="checkbox" data-soapp ${s?.so_app ? "checked" : ""}></div>
     </div>
     <button class="btn ouro cheio" data-salvar>Salvar</button>
     ${s ? `<button class="btn perigo cheio" data-excluir style="margin-top:10px">Excluir serviço</button>` : ""}`, (r) => {
@@ -1341,7 +1342,7 @@ function editaServico(s) {
     const lucro = () => { const p = Number(r.querySelector("[data-preco]").value || 0), c = Number(r.querySelector("[data-custo]").value || 0); r.querySelector("[data-lucro]").textContent = brl(p - c); };
     r.querySelector("[data-preco]").oninput = r.querySelector("[data-custo]").oninput = lucro; lucro();
     r.querySelector("[data-salvar]").onclick = async () => {
-      const d = { nome: r.querySelector("[data-nome]").value.trim(), descricao: r.querySelector("[data-desc]").value.trim() || null, preco: Number(r.querySelector("[data-preco]").value || 0), duracao_min: Number(r.querySelector("[data-dur]").value), ativo: r.querySelector("[data-ativo]").checked, cor, custo_material: Number(r.querySelector("[data-custo]").value || 0) };
+      const d = { nome: r.querySelector("[data-nome]").value.trim(), descricao: r.querySelector("[data-desc]").value.trim() || null, preco: Number(r.querySelector("[data-preco]").value || 0), duracao_min: Number(r.querySelector("[data-dur]").value), ativo: r.querySelector("[data-ativo]").checked, so_app: r.querySelector("[data-soapp]").checked, cor, custo_material: Number(r.querySelector("[data-custo]").value || 0) };
       if (!d.nome) return toast("Escreva o nome do serviço.", 1);
       await q(s ? sb.from("ad_servicos").update(d).eq("id", s.id) : sb.from("ad_servicos").insert({ ...d, profissional_id: st.prof.id }));
       toast("Serviço salvo."); await carregaServicos(); telaServicos();
@@ -1399,7 +1400,7 @@ async function telaHorarios() {
 }
 
 function novoBloqueio(diaIni) {
-  const tipos = { horario: "Horário específico", folga: "Dia inteiro", ferias: "Vários dias", feriado: "Feriado" };
+  const tipos = { horario: "Horário específico", reservado: "🔒 Reservar (só eu agendo)", folga: "Dia inteiro", ferias: "Vários dias", feriado: "Feriado" };
   const dia0 = diaIni && diaIni >= isoDia() ? diaIni : isoDia();
   let tipo = "horario";
   abreFolha(cabFolha("Bloquear horário", "Nesse período o site não mostra horários para as clientes.") + `
@@ -1411,21 +1412,27 @@ function novoBloqueio(diaIni) {
         <label class="f">Atalho</label><div class="opcoes"><button type="button" data-rap="09:00-12:00">Manhã</button><button type="button" data-rap="13:30-18:00">Tarde</button><button type="button" data-rap="18:00-21:00">Noite</button></div>
         <div class="grade2"><div><label class="f">Das</label><input class="campo" type="time" data-h1 value="14:00"></div><div><label class="f">Até</label><input class="campo" type="time" data-h2 value="15:00"></div></div>
       </div>
+      <p class="pequeno hide" data-dica-res style="margin-top:10px;padding:10px 12px;background:var(--soft);border-radius:12px">🔒 O site não mostra esse horário para as clientes, mas <b>você continua podendo agendar</b> nele pelo app (ex.: para uma cliente especial ou um serviço que só você marca).</p>
       <label class="f">Motivo</label><input class="campo" data-motivo placeholder="Ex.: almoço, médico, viagem">
     </div>
     <button class="btn ouro cheio" data-salvar>Bloquear</button>`, (r) => {
-    const ajusta = () => { r.querySelector("[data-ate]").classList.toggle("hide", tipo !== "ferias"); r.querySelector("[data-horas]").classList.toggle("hide", tipo !== "horario"); };
+    const ajusta = () => {
+      r.querySelector("[data-ate]").classList.toggle("hide", tipo !== "ferias"); r.querySelector("[data-horas]").classList.toggle("hide", tipo !== "horario" && tipo !== "reservado");
+      r.querySelector("[data-dica-res]").classList.toggle("hide", tipo !== "reservado");
+      r.querySelector("[data-salvar]").textContent = tipo === "reservado" ? "Reservar horário" : "Bloquear";
+    };
     r.querySelectorAll("[data-rap]").forEach((b) => (b.onclick = () => { const [h1, h2] = b.dataset.rap.split("-"); r.querySelector("[data-h1]").value = h1; r.querySelector("[data-h2]").value = h2; r.querySelectorAll("[data-rap]").forEach((x) => x.classList.toggle("on", x === b)); }));
     r.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { tipo = b.dataset.t; r.querySelectorAll("[data-t]").forEach((x) => x.classList.toggle("on", x === b)); ajusta(); }));
     ajusta();
     r.querySelector("[data-salvar]").onclick = async () => {
       const de = r.querySelector("[data-de]").value;
       let ini, fim;
-      if (tipo === "horario") { ini = `${de}T${r.querySelector("[data-h1]").value}:00-03:00`; fim = `${de}T${r.querySelector("[data-h2]").value}:00-03:00`; }
+      if (tipo === "horario" || tipo === "reservado") { ini = `${de}T${r.querySelector("[data-h1]").value}:00-03:00`; fim = `${de}T${r.querySelector("[data-h2]").value}:00-03:00`; }
       else { const ate = tipo === "ferias" ? r.querySelector("[data-ate-d]").value : de; ini = `${de}T00:00:00-03:00`; fim = `${somaDias(ate, 1)}T00:00:00-03:00`; }
       if (new Date(fim) <= new Date(ini)) return toast("Confira as datas e os horários.", 1);
       const motivo = r.querySelector("[data-motivo]").value.trim() || tipos[tipo].replace(/ \(.*\)/, "");
-      await q(sb.from("ad_bloqueios").insert({ profissional_id: st.prof.id, inicio: new Date(ini).toISOString(), fim: new Date(fim).toISOString(), motivo }));
+      await q(sb.from("ad_bloqueios").insert({ profissional_id: st.prof.id, inicio: new Date(ini).toISOString(), fim: new Date(fim).toISOString(), motivo: tipo === "reservado" && !r.querySelector("[data-motivo]").value.trim() ? "Reservado" : motivo, reservado: tipo === "reservado" }));
+      if (tipo === "reservado") { toast("Horário reservado 🔒"); fechaFolha(); atualizaTela(); return; }
       const conflitos = (await agsEntre(isoDia(ini), somaDias(isoDia(new Date(new Date(fim) - 1)), 1))).filter((a) => ATIVOS.includes(a.status) && new Date(a.inicio) < new Date(fim) && new Date(a.fim) > new Date(ini));
       toast("Horário bloqueado.");
       if (conflitos.length) abreFolha(cabFolha("Atenção", `Já existem ${conflitos.length} cliente(s) marcadas nesse período. Remarque ou avise:`) + conflitos.map((a) => cartaoAg(a, true)).join(""), ligaCartoes);
