@@ -177,6 +177,7 @@ async function iniciar() {
   else if (atalho === "esmaltes") { st.estSeg = "esmaltes"; vaiPara("estoque"); }
   else vaiPara("inicio");
   if (atalho === "novo") novoAgendamento({});
+  if (atalho === "conferir") telaConferir();
   if (m) detalheAg(m[1]);
 }
 
@@ -333,6 +334,7 @@ async function telaInicio() {
     q(sb.from("ad_agendamentos").select("id").gte("criado_em", new Date(Date.now() - 864e5).toISOString()).neq("status", "cancelado")),
     q(sb.from("ad_lancamentos").select("id,valor,vencimento").eq("tipo", "saida").eq("pago", false).lte("vencimento", somaDias(hoje, 7))),
   ]);
+  const nConferir = await contaConferir();
   const [proximos, atendMes, pags7, clis] = await Promise.all([
     q(sb.from("ad_agendamentos").select("*").in("status", ATIVOS).gte("fim", new Date().toISOString()).order("inicio").limit(3)),
     q(sb.from("ad_agendamentos").select("cliente_id,cliente_whatsapp").eq("status", "concluido").gte("inicio", meioDia(iniMes).toISOString())),
@@ -384,6 +386,7 @@ async function telaInicio() {
         <button data-ir="agenda"><b>${livresHoje.length}</b><small>horários livres</small></button>
       </div>
     </div>
+    ${nConferir ? `<button class="cartao" data-conferir style="width:100%;text-align:left;display:flex;gap:12px;align-items:center;border:1.5px solid var(--ouro,#C9A86A);background:color-mix(in srgb,#C9A86A 12%,var(--card))"><span style="font-size:26px">📋</span><div class="cresce"><b>Conferir ${nConferir} atendimento${nConferir > 1 ? "s" : ""}</b><div class="pequeno">Marcados como feitos automaticamente. Todas vieram?</div></div><span class="seta">›</span></button>` : ""}
     ${proximos.length ? `<div class="tit-linha"><h2>Próximas clientes</h2><button data-ir="agenda">Agenda</button></div>
       <div class="proximas">${proximos.map((a, k) => { const agoraAt = new Date(a.inicio).getTime() <= agora; const dia = isoDia(new Date(a.inicio));
         return `<div class="prox-item ${k === 0 ? "primeira" : ""}" data-ag="${a.id}" style="--cs:${corServico(a)}">
@@ -423,8 +426,9 @@ async function telaInicio() {
   r.querySelectorAll("[data-aviso]").forEach((b) => (b.onclick = async () => {
     await sb.from("ad_avisos").update({ lido: true }).eq("id", b.dataset.aviso); contaAvisos();
     const v = avisos.find((x) => x.id === b.dataset.aviso);
-    if (v?.tipo === "confirmar") lembretesEmSequencia(); else if (v?.tipo === "aniversario") { vaiPara("clientes"); } else if (b.dataset.agid) detalheAg(b.dataset.agid); else telaInicio();
+    if (v?.tipo === "fechamento") telaConferir(); else if (v?.tipo === "confirmar") lembretesEmSequencia(); else if (v?.tipo === "aniversario") { vaiPara("clientes"); } else if (b.dataset.agid) detalheAg(b.dataset.agid); else telaInicio();
   }));
+  r.querySelector("[data-conferir]")?.addEventListener("click", telaConferir);
   r.querySelectorAll("[data-ir]").forEach((b) => (b.onclick = () => {
     const ir = b.dataset.ir;
     if (ir === "confirmar") listaConfirmar(aConfirmar);
@@ -1510,9 +1514,9 @@ async function telaAvisos() {
   const avisos = await q(sb.from("ad_avisos").select("*").order("criado_em", { ascending: false }).limit(60));
   await sb.from("ad_avisos").update({ lido: true }).eq("lido", false);
   contaAvisos();
-  abreFolha(cabFolha("Avisos") + (avisos.length ? `<div class="lista">${avisos.map((v) => `<button class="item ${v.lido ? "" : "aviso-item novo"}" data-agid="${v.agendamento_id || ""}">${v.lido ? "" : '<span class="ponto"></span>'}<div class="cresce"><b>${esc(v.titulo)}</b><div class="pequeno">${esc(v.corpo)}</div><div class="pequeno" style="margin-top:2px">${dataCurta(v.criado_em)} ${hora(v.criado_em)}</div></div></button>`).join("")}</div>`
+  abreFolha(cabFolha("Avisos") + (avisos.length ? `<div class="lista">${avisos.map((v) => `<button class="item ${v.lido ? "" : "aviso-item novo"}" data-agid="${v.agendamento_id || ""}" data-tipo="${v.tipo}">${v.lido ? "" : '<span class="ponto"></span>'}<div class="cresce"><b>${esc(v.titulo)}</b><div class="pequeno">${esc(v.corpo)}</div><div class="pequeno" style="margin-top:2px">${dataCurta(v.criado_em)} ${hora(v.criado_em)}</div></div></button>`).join("")}</div>`
     : `<div class="vazio">${IC.sino}<div>Nenhum aviso ainda. Quando uma cliente agendar pelo site, aparece aqui.</div></div>`), (r) => {
-    r.querySelectorAll("[data-agid]").forEach((b) => (b.onclick = () => b.dataset.agid && detalheAg(b.dataset.agid)));
+    r.querySelectorAll("[data-agid]").forEach((b) => (b.onclick = () => b.dataset.tipo === "fechamento" ? telaConferir() : b.dataset.agid && detalheAg(b.dataset.agid)));
   });
 }
 $("b-sino").onclick = telaAvisos;
@@ -1609,7 +1613,7 @@ document.addEventListener("visibilitychange", () => {
   if (st.prof && !$("folha").classList.contains("on")) { atualizaTela(); contaAvisos(); }
 });
 // toque na notificação com o app aberto
-navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.agendamento) detalheAg(e.data.agendamento); else if (e.data?.abrir === "avisos") telaAvisos(); });
+navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.agendamento) detalheAg(e.data.agendamento); else if (e.data?.abrir === "conferir") telaConferir(); else if (e.data?.abrir === "avisos") telaAvisos(); });
 
 
 // =====================================================================

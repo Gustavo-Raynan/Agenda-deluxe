@@ -700,3 +700,53 @@ function ligaDiasExtras(r, recarrega) {
     toast("Dia extra fechado."); recarrega?.();
   }));
 }
+
+// =====================================================================
+// CONFERIR ATENDIMENTOS (concluídos sozinhos pelo app)
+// =====================================================================
+async function contaConferir() {
+  try { const l = await q(sb.from("ad_agendamentos").select("id").eq("auto_concluido", true).eq("conferido", false)); return l.length; } catch { return 0; }
+}
+async function telaConferir() {
+  const ags = await q(sb.from("ad_agendamentos").select("*").eq("auto_concluido", true).eq("conferido", false).order("inicio"));
+  if (!ags.length) { toast("Tudo conferido! ✅"); return; }
+  const est = Object.fromEntries(ags.map((a) => [a.id, { veio: true, pago: !!a.pago, forma: "pix" }]));
+  const porDia = {}; ags.forEach((a) => (porDia[isoDia(a.inicio)] = porDia[isoDia(a.inicio)] || []).push(a));
+  abreFolha(cabFolha("Conferir atendimentos", "O app marcou como feitos os horários que já passaram. Confira se todas vieram.") + `
+    <div class="cartao" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn claro" data-todos-veio style="flex:1">✅ Todas vieram</button><button class="btn claro" data-todos-pago style="flex:1">💰 Todas pagaram</button></div>
+    ${Object.entries(porDia).map(([d, l]) => `<div class="tit-linha"><h2>${cap(dataLonga(d + "T12:00:00-03:00"))}</h2></div>
+      ${l.map((a) => `<div class="cartao" data-cf="${a.id}" style="padding:12px 14px">
+        <div class="linha" style="justify-content:space-between;gap:8px"><div class="cresce"><b>${hora(a.inicio)} · ${esc(a.cliente_nome)}</b><div class="pequeno">${esc(a.servico_nome)} · ${brl(a.preco)}</div></div></div>
+        <div class="seg" style="margin-top:10px" data-veio><button data-v="1" class="on">✅ Veio</button><button data-v="0">❌ Faltou</button></div>
+        <div data-pg style="margin-top:8px">${a.pago ? `<p class="pequeno">💰 Já estava pago</p>` : `<label class="linha" style="gap:8px"><input type="checkbox" data-pago style="width:20px;height:20px;accent-color:var(--ouro)"> <span>Recebi</span><select class="campo" data-forma style="flex:1;padding:8px 10px;min-height:0">${Object.entries(FORMAS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>`}</div>
+      </div>`).join("")}`).join("")}
+    <button class="btn ouro cheio" data-ok>Confirmar (${ags.length})</button>`, (r) => {
+    const marca = (id) => {
+      const c = r.querySelector(`[data-cf="${id}"]`), e = est[id];
+      c.querySelectorAll("[data-v]").forEach((b) => b.classList.toggle("on", (b.dataset.v === "1") === e.veio));
+      c.style.opacity = e.veio ? "1" : ".6";
+      c.querySelector("[data-pg]").classList.toggle("hide", !e.veio);
+      const cb = c.querySelector("[data-pago]"); if (cb) cb.checked = e.pago;
+    };
+    ags.forEach((a) => {
+      const c = r.querySelector(`[data-cf="${a.id}"]`);
+      c.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => { est[a.id].veio = b.dataset.v === "1"; marca(a.id); }));
+      c.querySelector("[data-pago]")?.addEventListener("change", (ev) => (est[a.id].pago = ev.target.checked));
+      c.querySelector("[data-forma]")?.addEventListener("change", (ev) => (est[a.id].forma = ev.target.value));
+    });
+    r.querySelector("[data-todos-veio]").onclick = () => ags.forEach((a) => { est[a.id].veio = true; marca(a.id); });
+    r.querySelector("[data-todos-pago]").onclick = () => ags.forEach((a) => { if (est[a.id].veio) { est[a.id].pago = true; marca(a.id); } });
+    r.querySelector("[data-ok]").onclick = async () => {
+      const faltas = ags.filter((a) => !est[a.id].veio), pagos = ags.filter((a) => est[a.id].veio && est[a.id].pago && !a.pago);
+      if (faltas.length) await q(sb.from("ad_agendamentos").update({ status: "faltou", conferido: true }).in("id", faltas.map((a) => a.id)));
+      const vieram = ags.filter((a) => est[a.id].veio).map((a) => a.id);
+      if (vieram.length) await q(sb.from("ad_agendamentos").update({ conferido: true }).in("id", vieram));
+      if (pagos.length) {
+        await q(sb.from("ad_pagamentos").insert(pagos.map((a) => ({ profissional_id: st.prof.id, agendamento_id: a.id, cliente_id: a.cliente_id || null, valor: Number(a.preco), forma: est[a.id].forma, taxa: Math.round(Number(a.preco) * taxaPct(est[a.id].forma)) / 100 }))));
+        await q(sb.from("ad_agendamentos").update({ pago: true }).in("id", pagos.map((a) => a.id)));
+      }
+      toast(`Conferido! ${vieram.length} atendida${vieram.length !== 1 ? "s" : ""}${faltas.length ? `, ${faltas.length} falta${faltas.length > 1 ? "s" : ""}` : ""}.`);
+      fechaFolha(); atualizaTela();
+    };
+  });
+}

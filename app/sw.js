@@ -1,5 +1,5 @@
 // Nay Nails Gestão — service worker: abre rápido e recebe notificações com o app fechado
-const CACHE = "nay-gestao-v36";
+const CACHE = "nay-gestao-v37";
 const ARQUIVOS = ["./", "app.css", "app.js", "estoque.js", "extras.js", "manifest.json", "icone-192.png", "../nayara/logo.jpg"];
 
 self.addEventListener("install", (e) => {
@@ -28,20 +28,21 @@ self.addEventListener("push", (e) => {
     tag: d.agendamento || d.aviso || undefined,
     renotify: true,
     vibrate: [120, 60, 120],
-    data: { agendamento: d.agendamento || null },
+    data: { agendamento: d.agendamento || null, tipo: d.tipo || null },
   }));
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const ag = e.notification.data && e.notification.data.agendamento;
-  const alvo = new URL(ag ? "./#ag=" + ag : "./", self.registration.scope).href;
+  const conf = e.notification.data && e.notification.data.tipo === "fechamento";
+  const alvo = new URL(ag ? "./#ag=" + ag : conf ? "./#conferir" : "./", self.registration.scope).href;
   e.waitUntil((async () => {
     const abertas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of abertas) {
       if (c.url.startsWith(self.registration.scope)) {
         await c.focus();
-        c.postMessage(ag ? { agendamento: ag } : { abrir: "avisos" });
+        c.postMessage(ag ? { agendamento: ag } : conf ? { abrir: "conferir" } : { abrir: "avisos" });
         return;
       }
     }
