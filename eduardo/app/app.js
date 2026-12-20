@@ -165,6 +165,8 @@ async function iniciar() {
   st.prof = prof;
   $("b-perfil").innerHTML = IC.engrenagem || IC.cliente;
   $("v-login").classList.add("hide"); $("v-app").classList.remove("hide");
+  // o salão pode desligar a senha do app de longe (config.sem_trava): apaga a senha deste celular
+  if (prof.config?.sem_trava) { localStorage.removeItem(TRAVA); localStorage.setItem("edu.trava.perguntou", "1"); destravado = true; }
   const pedeSenha = () => { if (!travaCfg() && !localStorage.getItem("edu.trava.perguntou")) setTimeout(() => { localStorage.setItem("edu.trava.perguntou", "1"); criaSenha(true); }, 500); };
   if (travaCfg()) mostraTrava();
   const seguir = () => { if (!localStorage.getItem("edu.tutorial")) mostraTutorial(pedeSenha); else pedeSenha(); };
@@ -348,7 +350,7 @@ async function telaInicio() {
     q(sb.from("ad_clientes").select("id,nome,whatsapp,aniversario,foto_url").not("aniversario", "is", null)),
   ]);
   const clientesMes = new Set(atendMes.map((a) => a.cliente_id || a.cliente_whatsapp)).size;
-  const pendenteValor = devendo.reduce((s, a) => s + Number(a.preco), 0) + fiados.reduce((s, f) => s + Number(f.valor), 0);
+  const pendenteValor = devendo.reduce((s, a) => s + Number(a.preco), 0) + fiados.reduce((s, f) => s + saldoF(f), 0);
   const dias7 = Array.from({ length: 7 }, (_, i) => somaDias(hoje, i - 6)).map((d) => ({ d, v: pags7.filter((p) => isoDia(new Date(p.recebido_em)) === d).reduce((s, p) => s + Number(p.valor), 0) }));
   const mx7 = Math.max(1, ...dias7.map((x) => x.v));
   const aniv = clis.filter((c) => c.aniversario).map((c) => { const [, mm, dd] = c.aniversario.split("-"); let alvo = `${hoje.slice(0, 4)}-${mm}-${dd}`; if (alvo < hoje) alvo = `${Number(hoje.slice(0, 4)) + 1}-${mm}-${dd}`; return { ...c, alvo, falta: Math.round((meioDia(alvo) - meioDia(hoje)) / 864e5) }; })
@@ -378,7 +380,7 @@ async function telaInicio() {
   if (estq.vencendo.length + estq.vencidos.length) alertas.push(`<button class="item" data-ir="estoque"><div class="ic">${IC.relogio}</div><div class="cresce"><b>${estq.vencendo.length + estq.vencidos.length} produto${estq.vencendo.length + estq.vencidos.length > 1 ? "s" : ""} com validade perto</b><div class="pequeno">Vence em até 30 dias${estq.vencidos.length ? " ou já venceu" : ""}.</div></div><span class="seta">›</span></button>`);
   if (estq.pedidos.length) alertas.push(`<button class="item" data-ir="pedidos"><div class="ic">${IC.carrinho || IC.caixa}</div><div class="cresce"><b>${estq.pedidos.length} pedido${estq.pedidos.length > 1 ? "s" : ""} novo${estq.pedidos.length > 1 ? "s" : ""} na loja</b><div class="pequeno">Separe os produtos e avise o cliente.</div></div><span class="seta">›</span></button>`);
   if (contas.length) alertas.push(`<button class="item" data-ir="caixa"><div class="ic" style="background:var(--red2);color:var(--red)">${IC.dinheiro}</div><div class="cresce"><b>${contas.length} conta${contas.length > 1 ? "s" : ""} para pagar · ${brl(contas.reduce((s, l) => s + Number(l.valor), 0))}</b><div class="pequeno">Vencem nos próximos 7 dias${contas.some((l) => l.vencimento < hoje) ? " (há conta atrasada)" : ""}.</div></div><span class="seta">›</span></button>`);
-  if (fiadosHoje.length) alertas.push(`<button class="item" data-fiados><div class="ic">🤝</div><div class="cresce"><b>${fiadosHoje.length} fiado${fiadosHoje.length > 1 ? "s" : ""} para cobrar · ${brl(fiadosHoje.reduce((s, f) => s + Number(f.valor), 0))}</b><div class="pequeno">${fiadosHoje.slice(0, 3).map((f) => esc(primeiroNome(f.cliente_nome))).join(", ")}${fiadosHoje.length > 3 ? "…" : ""} · toque para cobrar</div></div><span class="seta">›</span></button>`);
+  if (fiadosHoje.length) alertas.push(`<button class="item" data-fiados><div class="ic">🤝</div><div class="cresce"><b>${fiadosHoje.length} fiado${fiadosHoje.length > 1 ? "s" : ""} para cobrar · ${brl(fiadosHoje.reduce((s, f) => s + saldoF(f), 0))}</b><div class="pequeno">${fiadosHoje.slice(0, 3).map((f) => esc(primeiroNome(f.cliente_nome))).join(", ")}${fiadosHoje.length > 3 ? "…" : ""} · toque para cobrar</div></div><span class="seta">›</span></button>`);
   if (devendo.length) alertas.push(`<button class="item" data-ir="caixa"><div class="ic">${IC.dinheiro}</div><div class="cresce"><b>${devendo.length} atendimento${devendo.length > 1 ? "s" : ""} sem pagamento registrado</b><div class="pequeno">Registre para o caixa ficar certo.</div></div><span class="seta">›</span></button>`);
 
   const r = tela(`
@@ -1072,7 +1074,7 @@ async function detalheCliente(id) {
     </div>
     ${c.bloqueado ? `<p class="cartao" style="background:var(--alerta-bg);color:var(--alerta);font-size:14.5px">🚫 <b>Cliente bloqueada</b> — não consegue agendar pelo site.${c.motivo_bloqueio ? "<br>Motivo: " + esc(c.motivo_bloqueio) : ""}</p>` : ""}
     ${c.cancel + c.faltas >= 2 ? `<p class="cartao" style="background:var(--alerta-bg);color:var(--alerta);font-size:14.5px">⚠️ Essa cliente já cancelou ou faltou ${c.cancel + c.faltas} vezes.</p>` : ""}
-    ${fiadosC.length ? `<div class="cartao" style="border:1px dashed var(--acc)"><b>🤝 Fiado em aberto: ${brl(fiadosC.reduce((s, f) => s + Number(f.valor), 0))}</b>${fiadosC.map((f) => `<button class="linha entre" data-fiado="${f.id}" style="width:100%;margin-top:8px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0"><span>${esc(f.descricao || "Fiado")} · <span style="color:${quandoCobrar(f.cobrar_em).cor}">${quandoCobrar(f.cobrar_em).txt}</span></span><b>${brl(f.valor)} ›</b></button>`).join("")}</div>` : ""}
+    ${fiadosC.length ? `<div class="cartao" style="border:1px dashed var(--acc)"><b>🤝 Fiado em aberto: ${brl(fiadosC.reduce((s, f) => s + saldoF(f), 0))}</b>${fiadosC.map((f) => `<button class="linha entre" data-fiado="${f.id}" style="width:100%;margin-top:8px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0"><span>${esc(f.descricao || "Fiado")} · <span style="color:${quandoCobrar(f.cobrar_em).cor}">${quandoCobrar(f.cobrar_em).txt}</span></span><b>${brl(saldoF(f))} ›</b></button>`).join("")}</div>` : ""}
     ${htmlFidelidade(c)}
     ${c.observacao ? `<div class="cartao"><b>Anotações</b><p class="mudo" style="margin-top:4px;white-space:pre-wrap">${esc(c.observacao)}</p></div>` : ""}
     <div class="pilha">

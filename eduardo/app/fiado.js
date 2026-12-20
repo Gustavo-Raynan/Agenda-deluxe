@@ -1,6 +1,7 @@
 // Eduardo Hair Gestão — FIADO: cliente leva agora e paga depois; o app lembra no dia de cobrar
 "use strict";
 
+const saldoF = (f) => Math.max(0, Math.round((Number(f.valor) - Number(f.valor_pago || 0)) * 100) / 100);
 const fiadosAbertos = () => q(sb.from("ad_fiados").select("*").is("pago_em", null).order("cobrar_em"));
 const diasAte = (iso) => Math.round((meioDia(iso) - meioDia(isoDia())) / 864e5);
 const quandoCobrar = (iso) => {
@@ -74,16 +75,16 @@ async function telaFiados() {
     fiadosAbertos(),
     q(sb.from("ad_fiados").select("*").not("pago_em", "is", null).order("pago_em", { ascending: false }).limit(15)),
   ]);
-  const total = abertos.reduce((s, f) => s + Number(f.valor), 0);
+  const total = abertos.reduce((s, f) => s + saldoF(f), 0);
   const vencidos = abertos.filter((f) => diasAte(f.cobrar_em) <= 0);
   const linha = (f, pago) => {
     const qd = quandoCobrar(f.cobrar_em);
-    return `<button class="item" data-f="${f.id}"><div class="ic" style="${pago ? "background:var(--ok2);color:var(--ok)" : ""}">${pago ? "✓" : "🤝"}</div><div class="cresce"><b>${esc(f.cliente_nome)}</b><div class="pequeno">${esc(f.descricao || "")}${f.descricao ? " · " : ""}${pago ? `pago em ${dataCurta(f.pago_em)}` : `<span style="color:${qd.cor};font-weight:${qd.cor ? 700 : 400}">${qd.txt}</span>`}</div></div><b style="${pago ? "color:var(--ok)" : ""}">${brl(f.valor)}</b></button>`;
+    return `<button class="item" data-f="${f.id}"><div class="ic" style="${pago ? "background:var(--ok2);color:var(--ok)" : ""}">${pago ? "✓" : "🤝"}</div><div class="cresce"><b>${esc(f.cliente_nome)}</b><div class="pequeno">${esc(f.descricao || "")}${f.descricao ? " · " : ""}${pago ? `pago em ${dataCurta(f.pago_em)}` : `<span style="color:${qd.cor};font-weight:${qd.cor ? 700 : 400}">${qd.txt}</span>`}</div></div><span style="text-align:right"><b style="${pago ? "color:var(--ok)" : ""}">${brl(pago ? f.valor : saldoF(f))}</b>${!pago && Number(f.valor_pago) > 0 ? `<small class="pequeno" style="display:block">de ${brl(f.valor)}</small>` : ""}</span></button>`;
   };
   abreFolha(cabFolha("🤝 Fiado", "Quem levou agora e vai pagar depois") + `
     <div class="grade2">
       <div class="cartao" style="margin:0"><small class="pequeno">A receber</small><b style="display:block;font-size:22px">${brl(total)}</b><small class="pequeno">${abertos.length} fiado${abertos.length !== 1 ? "s" : ""}</small></div>
-      <div class="cartao" style="margin:0"><small class="pequeno">Para cobrar já</small><b style="display:block;font-size:22px;color:${vencidos.length ? "var(--alerta)" : "inherit"}">${brl(vencidos.reduce((s, f) => s + Number(f.valor), 0))}</b><small class="pequeno">${vencidos.length} pessoa${vencidos.length !== 1 ? "s" : ""}</small></div>
+      <div class="cartao" style="margin:0"><small class="pequeno">Para cobrar já</small><b style="display:block;font-size:22px;color:${vencidos.length ? "var(--alerta)" : "inherit"}">${brl(vencidos.reduce((s, f) => s + saldoF(f), 0))}</b><small class="pequeno">${vencidos.length} pessoa${vencidos.length !== 1 ? "s" : ""}</small></div>
     </div>
     <button class="btn ouro cheio" data-novo style="margin-top:12px">${IC.mais}Novo fiado</button>
     <div class="tit-linha"><h2>Em aberto</h2></div>
@@ -97,31 +98,40 @@ async function telaFiados() {
 function msgCobranca(f) {
   const p = typeof pixCfg === "function" ? pixCfg() : { chave: "" };
   const d = diasAte(f.cobrar_em);
-  return `Oi, ${primeiroNome(f.cliente_nome)}! Tudo bem? 💜\n\nPassando para lembrar do valor de *${brl(f.valor)}*${f.descricao ? ` (${f.descricao})` : ""} que ficou combinado para ${d === 0 ? "hoje" : d > 0 ? dataCurta(meioDia(f.cobrar_em).toISOString()) : `o dia ${dataCurta(meioDia(f.cobrar_em).toISOString())}`}.` +
+  return `Oi, ${primeiroNome(f.cliente_nome)}! Tudo bem? 💜\n\nPassando para lembrar do valor de *${brl(saldoF(f))}*${f.descricao ? ` (${f.descricao})` : ""}${Number(f.valor_pago) > 0 ? ` — do total de ${brl(f.valor)}, você já pagou ${brl(f.valor_pago)}` : ""} que ficou combinado para ${d === 0 ? "hoje" : d > 0 ? dataCurta(meioDia(f.cobrar_em).toISOString()) : `o dia ${dataCurta(meioDia(f.cobrar_em).toISOString())}`}.` +
     (p.chave ? `\n\nPode fazer pelo Pix:\n*${p.chave}*${p.nome ? `\n(${p.nome})` : ""}` : "") + `\n\nObrigado! ✨\n${st.prof.nome || ""}`;
 }
 
-function fichaFiado(f) {
+async function fichaFiado(f) {
   const qd = quandoCobrar(f.cobrar_em);
+  const pags = await q(sb.from("ad_pagamentos").select("id,valor,forma,recebido_em").eq("fiado_id", f.id).order("recebido_em"));
+  const pago = Number(f.valor_pago || 0), falta = saldoF(f);
   abreFolha(cabFolha(esc(f.cliente_nome), f.pago_em ? `<span class="chip concluido">Pago</span>` : `<span class="chip" style="${qd.cor ? `color:${qd.cor}` : ""}">${qd.txt}</span>`) + `
     <div class="cartao"><dl class="info-ag">
-      <dt>Valor</dt><dd><b>${brl(f.valor)}</b></dd>
+      <dt>Total</dt><dd><b>${brl(f.valor)}</b></dd>
+      ${pago > 0 ? `<dt>Já pagou</dt><dd style="color:var(--ok)">${brl(pago)}</dd>` : ""}
+      ${!f.pago_em ? `<dt>Falta pagar</dt><dd><b style="font-size:18px;color:var(--acc)">${brl(falta)}</b></dd>` : ""}
       ${f.descricao ? `<dt>O que foi</dt><dd>${esc(f.descricao)}</dd>` : ""}
       <dt>Lançado em</dt><dd>${dataCurta(f.criado_em)}</dd>
       <dt>Cobrar em</dt><dd>${dataLonga(meioDia(f.cobrar_em).toISOString())}</dd>
       ${f.pago_em ? `<dt>Pago em</dt><dd>${dataCurta(f.pago_em)} · ${FORMAS[f.forma_pago] || ""}</dd>` : ""}
       ${f.cliente_whatsapp ? `<dt>WhatsApp</dt><dd>${fmtTel(f.cliente_whatsapp)}</dd>` : ""}
     </dl></div>
+    ${pags.length ? `<div class="cartao"><b>Pagamentos</b>${pags.map((p) => `<div class="linha entre" style="margin-top:8px"><span>${dataCurta(p.recebido_em)} · ${FORMAS[p.forma] || p.forma}</span><span class="linha" style="gap:10px"><b>${brl(p.valor)}</b>${f.cliente_whatsapp ? `<button class="link" data-comp="${p.id}">Comprovante</button>` : ""}</span></div>`).join("")}</div>` : ""}
     <div class="pilha">${f.pago_em ? "" : `
       ${f.cliente_whatsapp ? `<button class="btn zap cheio" data-cobrar>${IC.zap}Cobrar no WhatsApp</button>` : ""}
-      <button class="btn ouro cheio" data-recebi>✓ Recebi</button>
+      <button class="btn ouro cheio" data-recebi>✓ Recebi um pagamento</button>
       <div class="grade2"><button class="btn claro" data-data>Mudar o dia</button><button class="btn claro" data-pix>Mostrar QR Pix</button></div>`}
     ${f.agendamento_id ? `<button class="btn claro cheio" data-ag>Ver atendimento</button>` : ""}</div>
     <button class="link" data-apagar style="display:block;margin:14px auto 0;color:var(--alerta)">Apagar este fiado</button>`, (r) => {
     r.querySelector("[data-cobrar]")?.addEventListener("click", () => abreZap(`https://wa.me/${zapNum(f.cliente_whatsapp)}?text=${encodeURIComponent(msgCobranca(f))}`));
     r.querySelector("[data-recebi]")?.addEventListener("click", () => recebeFiado(f));
-    r.querySelector("[data-pix]")?.addEventListener("click", () => mostraPix({ valor: Number(f.valor), sub: `${esc(f.cliente_nome)} · fiado`, txid: "FIADO" + f.id.replace(/-/g, "").slice(0, 12), mensagem: f.descricao || "Fiado", zap: f.cliente_whatsapp, nomeCliente: f.cliente_nome, aoReceber: () => baixaFiado(f, "pix"), aoOutraForma: () => recebeFiado(f) }));
+    r.querySelector("[data-pix]")?.addEventListener("click", () => mostraPix({ valor: falta, sub: `${esc(f.cliente_nome)} · fiado`, txid: "FIADO" + f.id.replace(/-/g, "").slice(0, 12), mensagem: f.descricao || "Fiado", zap: f.cliente_whatsapp, nomeCliente: f.cliente_nome, aoReceber: () => baixaFiado(f, "pix", falta), aoOutraForma: () => recebeFiado(f) }));
     r.querySelector("[data-ag]")?.addEventListener("click", () => detalheAg(f.agendamento_id));
+    r.querySelectorAll("[data-comp]").forEach((b) => (b.onclick = () => {
+      const i = pags.findIndex((p) => p.id === b.dataset.comp); const ate = pags.slice(0, i + 1).reduce((s2, p) => s2 + Number(p.valor), 0);
+      enviaComprovante(f, pags[i], ate);
+    }));
     r.querySelector("[data-data]")?.addEventListener("click", async () => {
       const nova = prompt("Novo dia para cobrar (dd/mm):", dataCurta(meioDia(f.cobrar_em).toISOString()));
       if (!nova) return;
@@ -133,7 +143,7 @@ function fichaFiado(f) {
       toast("Dia de cobrar alterado."); fichaFiado({ ...f, cobrar_em: iso });
     });
     r.querySelector("[data-apagar]").onclick = async () => {
-      if (!confirm(`Apagar o fiado de ${f.cliente_nome} (${brl(f.valor)})?${f.pago_em ? "\n\nO pagamento já registrado no caixa continua lá." : ""}`)) return;
+      if (!confirm(`Apagar o fiado de ${f.cliente_nome} (${brl(f.valor)})?${pago > 0 ? "\n\nOs pagamentos já registrados no caixa continuam lá." : ""}`)) return;
       await q(sb.from("ad_fiados").delete().eq("id", f.id)); toast("Fiado apagado."); telaFiados(); atualizaTela();
     };
   });
@@ -141,23 +151,78 @@ function fichaFiado(f) {
 
 function recebeFiado(f) {
   let forma = "pix";
-  abreFolha(cabFolha("Recebi o fiado", `${esc(f.cliente_nome)} · ${brl(f.valor)}`) + `
-    <div class="cartao"><label class="f">Como pagou</label>
-      <div class="opcoes" data-formas>${Object.entries(FORMAS).map(([k, v]) => `<button type="button" data-fm="${k}" class="${k === forma ? "on" : ""}">${v}</button>`).join("")}</div></div>
+  const falta = saldoF(f);
+  abreFolha(cabFolha("Recebi um pagamento", `${esc(f.cliente_nome)} · falta ${brl(falta)}${Number(f.valor_pago) > 0 ? ` de ${brl(f.valor)}` : ""}`) + `
+    <div class="cartao">
+      <label class="f">Quanto ela pagou (R$)</label>
+      <input class="campo" data-valor type="number" inputmode="decimal" step="0.01" min="0" value="${falta}" style="font-size:24px;font-weight:600">
+      <div class="opcoes" style="margin-top:8px">${[...new Set([falta, Math.round(falta / 2 * 100) / 100])].filter((v) => v > 0).map((v, i) => `<button type="button" data-v="${v}" class="${i === 0 ? "on" : ""}">${i === 0 ? "Tudo" : "Metade"} · ${brl(v)}</button>`).join("")}</div>
+      <p class="pequeno" data-resto style="margin-top:10px"></p>
+      <label class="f">Como pagou</label>
+      <div class="opcoes" data-formas>${Object.entries(FORMAS).map(([k, v]) => `<button type="button" data-fm="${k}" class="${k === forma ? "on" : ""}">${v}</button>`).join("")}</div>
+      <div data-novadata class="hide"><label class="f">Quando cobrar o resto</label><input class="campo" type="date" data-quando min="${isoDia()}" value="${f.cobrar_em > isoDia() ? f.cobrar_em : somaDias(isoDia(), 15)}"></div>
+    </div>
     <button class="btn ouro cheio" data-ok>Confirmar pagamento</button>`, (r) => {
+    const inp = r.querySelector("[data-valor]");
+    const mostraResto = () => {
+      const v = Number(inp.value) || 0, resto = Math.round((falta - v) * 100) / 100;
+      r.querySelector("[data-resto]").innerHTML = v <= 0 ? "" : resto > 0.009 ? `Ela continua devendo <b style="color:var(--acc)">${brl(resto)}</b>. O fiado fica em aberto.` : resto < -0.009 ? `⚠️ É mais do que ela deve (${brl(falta)}).` : `✅ Com esse pagamento o fiado fica <b>quitado</b>.`;
+      r.querySelector("[data-novadata]").classList.toggle("hide", !(resto > 0.009));
+      r.querySelectorAll("[data-v]").forEach((b) => b.classList.toggle("on", Math.abs(+b.dataset.v - v) < 0.009));
+    };
+    inp.oninput = mostraResto;
+    r.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => { inp.value = b.dataset.v; mostraResto(); }));
     r.querySelectorAll("[data-fm]").forEach((b) => (b.onclick = () => { forma = b.dataset.fm; r.querySelectorAll("[data-fm]").forEach((x) => x.classList.toggle("on", x === b)); }));
-    r.querySelector("[data-ok]").onclick = () => baixaFiado(f, forma);
+    r.querySelector("[data-ok]").onclick = () => {
+      const v = Math.round((Number(inp.value) || 0) * 100) / 100;
+      if (!(v > 0)) return toast("Informe quanto ela pagou.", 1);
+      if (v > falta + 0.009) return toast(`Ela deve só ${brl(falta)}.`, 1);
+      baixaFiado(f, forma, v, r.querySelector("[data-quando]").value);
+    };
+    mostraResto();
   });
 }
 
-async function baixaFiado(f, forma) {
-  const valor = Number(f.valor);
-  await q(sb.from("ad_pagamentos").insert({ profissional_id: st.prof.id, agendamento_id: f.agendamento_id || null, cliente_id: f.cliente_id || null, valor, forma, taxa: Math.round(valor * taxaPct(forma)) / 100, observacao: "Fiado" + (f.descricao ? " · " + f.descricao : "") }));
-  await q(sb.from("ad_fiados").update({ pago_em: new Date().toISOString(), forma_pago: forma }).eq("id", f.id));
-  if (f.agendamento_id) {
+async function baixaFiado(f, forma, valor, novaData) {
+  valor = Math.round(Number(valor ?? saldoF(f)) * 100) / 100;
+  const pagoAntes = Number(f.valor_pago || 0), pagoAgora = Math.round((pagoAntes + valor) * 100) / 100;
+  const quitou = pagoAgora >= Number(f.valor) - 0.009;
+  const pag = (await q(sb.from("ad_pagamentos").insert({ profissional_id: st.prof.id, agendamento_id: f.agendamento_id || null, cliente_id: f.cliente_id || null, fiado_id: f.id, valor, forma, taxa: Math.round(valor * taxaPct(forma)) / 100, observacao: "Fiado" + (quitou ? "" : " (parcial)") + (f.descricao ? " · " + f.descricao : "") }).select("id,valor,forma,recebido_em")))[0];
+  const muda = { valor_pago: pagoAgora };
+  if (quitou) Object.assign(muda, { pago_em: new Date().toISOString(), forma_pago: forma });
+  else if (novaData) Object.assign(muda, { cobrar_em: novaData, lembrado_em: null });
+  await q(sb.from("ad_fiados").update(muda).eq("id", f.id));
+  if (quitou && f.agendamento_id) {
     const a = (await q(sb.from("ad_agendamentos").select("id,preco").eq("id", f.agendamento_id)))[0];
-    if (a) { const pago = (await q(sb.from("ad_pagamentos").select("valor").eq("agendamento_id", a.id))).reduce((s, p) => s + Number(p.valor), 0); if (pago >= Number(a.preco) - 0.009) await q(sb.from("ad_agendamentos").update({ pago: true }).eq("id", a.id)); }
+    if (a) { const pago = (await q(sb.from("ad_pagamentos").select("valor").eq("agendamento_id", a.id))).reduce((s2, p) => s2 + Number(p.valor), 0); if (pago >= Number(a.preco) - 0.009) await q(sb.from("ad_agendamentos").update({ pago: true }).eq("id", a.id)); }
   }
-  toast(`Fiado de ${primeiroNome(f.cliente_nome)} recebido: ${brl(valor)} ✨`); festa?.();
-  telaFiados(); atualizaTela();
+  const fNovo = { ...f, ...muda };
+  if (quitou) festa?.();
+  atualizaTela();
+  // pergunta se quer mandar o comprovante
+  abreFolha(cabFolha(quitou ? "Fiado quitado ✨" : "Pagamento registrado", `${esc(f.cliente_nome)} pagou ${brl(valor)}`) + `
+    <div class="cartao" style="text-align:center">
+      <div style="font-size:40px">${quitou ? "✅" : "🧾"}</div>
+      <p style="margin:6px 0 0">${quitou ? "Não deve mais nada." : `Ainda falta <b style="color:var(--acc)">${brl(saldoF(fNovo))}</b>${novaData ? ` · cobrar em ${dataCurta(meioDia(novaData).toISOString())}` : ""}`}</p>
+    </div>
+    <div class="pilha">
+      ${f.cliente_whatsapp ? `<button class="btn zap cheio" data-comp>${IC.zap}Enviar comprovante no WhatsApp</button>` : `<p class="pequeno" style="text-align:center">Sem WhatsApp cadastrado para enviar o comprovante.</p>`}
+      <button class="btn claro cheio" data-ok>Pronto</button>
+    </div>`, (r) => {
+    r.querySelector("[data-comp]")?.addEventListener("click", () => enviaComprovante(fNovo, pag || { valor, forma, recebido_em: new Date().toISOString() }, pagoAgora));
+    r.querySelector("[data-ok]").onclick = () => telaFiados();
+  });
+}
+
+// mensagem de comprovante: o que pagou agora, quanto já pagou e quanto falta
+function enviaComprovante(f, p, pagoAte) {
+  const falta = Math.max(0, Math.round((Number(f.valor) - pagoAte) * 100) / 100);
+  const quando = new Date(p.recebido_em || Date.now()).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: TZ }).replace(",", " às");
+  const txt = `🧾 *Comprovante de pagamento*\n${st.prof.nome || "Eduardo Teccarelli Hair"}\n\n` +
+    `Cliente: ${f.cliente_nome}\n` + (f.descricao ? `Referente a: ${f.descricao}\n` : "") +
+    `Valor pago: *${brl(p.valor)}* (${FORMAS[p.forma] || p.forma})\nData: ${quando}\n\n` +
+    `Total: ${brl(f.valor)}\nJá pago: ${brl(pagoAte)}\n` +
+    (falta > 0 ? `*Falta pagar: ${brl(falta)}*${f.cobrar_em ? `\nPróximo vencimento: ${dataCurta(meioDia(f.cobrar_em).toISOString())}` : ""}` : `✅ *Quitado! Não há mais nada a pagar.*`) +
+    `\n\nObrigado pela confiança! 💜`;
+  abreZap(`https://wa.me/${zapNum(f.cliente_whatsapp)}?text=${encodeURIComponent(txt)}`);
 }
