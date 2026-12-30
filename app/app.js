@@ -551,7 +551,7 @@ function msgConfirmacao(a) {
   const linhasServ = nomes.map((nm, i) => `• ${nm}${servs[i]?.descricao ? ` (${servs[i].descricao})` : ""}`).join("\n");
   const cores = a.cores?.length ? `\n💅 CORES: ${a.cores.map((c) => [c.marca, c.nome].filter(Boolean).join(" ")).join(", ")}` : "";
   const obs = a.observacao ? `\n📝 OBSERVAÇÃO: ${a.observacao}` : "";
-  const link = a.id ? `\n\n✅ CONFIRME SUA PRESENÇA OU DESMARQUE POR AQUI:\n\n${CONFIRMAR}${a.id}` : "";
+  const link = "";
   return `Olá!🧡\n${nome}\n\n` +
     `Confira os detalhes do seu agendamento:\n\n` +
     `💅 SERVIÇO:\n${linhasServ}\n\n` +
@@ -559,7 +559,7 @@ function msgConfirmacao(a) {
     `⏰ HORÁRIO: ${hora(ini)}\n` +
     `💰 VALOR: ${brl(a.preco || 0)}` + cores + obs + `\n` +
     `📍 ENDEREÇO: Rua Governador Mário Covas, 105 – Promissão, Lagoa Santa – MG.\n\n` +
-    `🍀 CONFIRMAÇÃO:\nPor favor, responda a esta mensagem com SIM, NÃO ou um emoji (🧡☹️).\n\n` +
+    (a.id ? `🍀 CONFIRMAÇÃO:\nPor favor, confirme sua presença tocando no link abaixo (é por ele que a Nayara recebe sua confirmação). Se não puder vir, desmarque pelo mesmo link:\n👉 ${CONFIRMAR}${a.id}\n\n` : `🍀 CONFIRMAÇÃO:\nPor favor, responda a esta mensagem confirmando sua presença.\n\n`) +
     `❎ ACOMPANHANTES:\nPeço, por gentileza, que não traga acompanhantes, pois meu espaço é pequeno.\n\n` +
     `🦠 CUIDADOS COM A SAÚDE:\nCaso apresente sintomas de COVID-19 ou outros sintomas gripais, por favor, reagende seu horário.\n\n` +
     `⚠️ POLÍTICA DE CANCELAMENTO E ALTERAÇÃO:\n\n` +
