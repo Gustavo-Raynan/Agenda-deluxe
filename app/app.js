@@ -312,7 +312,7 @@ function cartaoAg(a, mostraData) {
   return `<div class="ag ${a.status}" data-ag="${a.id}" style="--cs:${corServico(a)}">
     <div class="h">${hora(a.inicio)}<small>${mostraData ? dataCurta(a.inicio) : "até " + hora(a.fim)}</small></div>
     <div class="cresce"><div class="n">${esc(a.cliente_nome)}${a.serie_id ? ' <span title="Horário fixo" style="font-size:12px">🔁</span>' : ""}${a.atrasou ? ' <span class="chip faltou" style="font-size:10.5px">Atrasou</span>' : ""}</div><div class="s"><i class="bola" style="background:${corServico(a)}"></i>${esc(a.servico_nome)}</div></div>
-    <div class="d"><span class="chip ${a.status}">${STATUS[a.status]}</span><span class="v">${brl(a.preco)}</span></div>
+    <div class="d"><span class="chip ${a.status}">${a.cliente_confirmou && ATIVOS.includes(a.status) ? "✅ Cliente confirmou" : STATUS[a.status]}</span><span class="v">${brl(a.preco)}</span></div>
   </div>`;
 }
 function ligaCartoes(raiz) { raiz.querySelectorAll("[data-ag]").forEach((el) => (el.onclick = () => detalheAg(el.dataset.ag))); }
@@ -626,6 +626,7 @@ async function detalheAg(id) {
         <dt>Data</dt><dd>${dataLonga(a.inicio)}</dd>
         <dt>Horário</dt><dd>${hora(a.inicio)} às ${hora(a.fim)} · ${dur(Math.round((new Date(a.fim) - new Date(a.inicio)) / 60000))}</dd>
         ${a.serie_id ? `<dt>Repete</dt><dd>🔁 ${esc(a.serie_regra || "Sim")}</dd>` : ""}
+        ${ATIVOS.includes(a.status) ? `<dt>Cliente</dt><dd>${a.cliente_confirmou ? `✅ Confirmou a presença (${dataCurta(a.cliente_confirmou)} às ${hora(a.cliente_confirmou)})` : "⏳ Ainda não confirmou pelo link"}</dd>` : ""}
         <dt>Valor</dt><dd>${brl(a.preco)}</dd>
         <dt>Recebido</dt><dd>${pago ? brl(pago) + " · " + pags.map((p) => FORMAS[p.forma]).join(", ") : "—"}</dd>
         <dt>Telefone</dt><dd>${a.cliente_whatsapp ? `<a href="tel:+${zapNum(a.cliente_whatsapp)}">${fmtTel(a.cliente_whatsapp)}</a>` : "Sem telefone"}</dd>

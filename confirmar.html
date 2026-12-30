@@ -28,14 +28,16 @@ async function acao(a) {
   const { data, error } = await sb.rpc("ad_responder", { p_id: id, p_acao: a });
   if (error || !data) { box.innerHTML = `<h2>Agendamento não encontrado</h2><p class="muted">Confira o link recebido.</p>`; return; }
   const futuro = new Date(data.inicio) > new Date();
+  // horário marcado pela profissional já nasce "confirmado": a cliente ainda precisa confirmar a presença dela
+  const precisaConfirmar = futuro && (data.status === "marcado" || (data.status === "confirmado" && !data.cliente_confirmou));
   box.innerHTML = `
-    <div style="font-size:3rem">${ICON[data.status]}</div>
-    <h2>${MSG[data.status]}</h2>
+    <div style="font-size:3rem">${precisaConfirmar ? "🗓️" : ICON[data.status]}</div>
+    <h2>${precisaConfirmar ? "Seu horário está marcado. Confirme sua presença:" : MSG[data.status]}</h2>
     <p><b>${AD.esc(data.servico)}</b> com ${AD.esc(data.profissional)}<br>
     <span>${AD.dataLonga(data.inicio)}</span> às <b>${AD.hora(data.inicio)}</b></p>
     ${futuro && ["marcado", "confirmado"].includes(data.status) ? `
       <div class="stack" style="margin-top:16px">
-        ${data.status === "marcado" ? `<button class="btn-gold btn-full" id="b-ok">Confirmar presença</button>` : ""}
+        ${precisaConfirmar ? `<button class="btn-gold btn-full" id="b-ok">Confirmar presença</button>` : ""}
         <button class="btn-line btn-full" id="b-cancel" style="color:var(--bad)">Não vou poder ir</button>
       </div>
       ${data.slug === "nayfernandes" ? `<p style="margin-top:16px;padding:12px 14px;border-radius:14px;background:#D5A85C1F;border:1px solid #D5A85C66;font-size:.92rem;text-align:left">⚠️ <b>Política de cancelamento e alteração:</b><br>• Cancelamentos com menos de 3 horas de antecedência: cobrança de 100% do valor do serviço.<br>• Cancelamento de última hora ou não comparecimento: cobrança de 100% do valor agendado.<br>• Trocar de serviço na hora do atendimento: será cobrado o valor do serviço originalmente agendado.</p>` : ""}` : ""}`;
